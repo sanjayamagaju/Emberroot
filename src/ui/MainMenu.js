@@ -1,0 +1,26 @@
+import { Screen, ICONS, fmt } from './dom.js';
+
+export class MainMenu extends Screen {
+  constructor(root, { onPlay, onSettings, onMute }) {
+    super(root, `
+      <section class="screen menu" aria-label="Main menu">
+        <div class="menu-head">
+          <h1>Emberroot</h1>
+          <p>The drowned temple is waking. Run.</p>
+        </div>
+        <div class="menu-actions">
+          <button class="stone primary" data-play data-focus>Play</button>
+          <div class="row">
+            <button class="stone" data-settings>Settings</button>
+            <button class="stone icon" data-mute></button>
+          </div>
+          <p class="best">High score <b data-best>0</b></p>
+        </div>
+      </section>`);
+    this.$('[data-play]').onclick = onPlay;
+    this.$('[data-settings]').onclick = onSettings;
+    this.$('[data-mute]').onclick = onMute;
+  }
+  setBest(n) { this.$('[data-best]').textContent = fmt(n); }
+  setMuted(m) { const b = this.$('[data-mute]'); b.innerHTML = m ? ICONS.muted : ICONS.sound; b.setAttribute('aria-label', m ? 'Turn sound on' : 'Turn sound off'); }
+}

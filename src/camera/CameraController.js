@@ -1,0 +1,63 @@
+import * as THREE from 'three';
+import { angleDelta, clamp, damp, lerp, smoothstep } from '../utils/math.js';
+
+const _anchor = new THREE.Vector3(), _want = new THREE.Vector3(), _look = new THREE.Vector3();
+const _pos = new THREE.Vector3(), _aim = new THREE.Vector3();
+
+/** Third-person chase camera with a menu orbit, speed FOV and trauma-based shake. */
+export class CameraController {
+  constructor(camera) {
+    this.camera = camera; this.shakeEnabled = true;
+    this.offset = new THREE.Vector3();
+    this.reset();
+  }
+  reset() { this.yaw = 0; this.y = 0; this.trauma = 0; this.blend = 0; this.time = 0; this.offset.set(0, 0, 0); this.fov = 62; this.drop = 0; }
+  shake(amount) { if (this.shakeEnabled) this.trauma = Math.min(1, this.trauma + amount); }
+
+  /** @param {boolean} following false in the menu, true during a run */
+  update(dt, player, track, following, boost = 0) {
+    this.time += dt;
+    const cam = this.camera, portrait = clamp(1.25 - cam.aspect, 0, 0.8);
+    this.blend = clamp(this.blend + (following ? dt / 1.1 : -dt), 0, 1);
+    const k = smoothstep(0, 1, this.blend);
+
+    // stay a little inside the lane the runner is in
+    const seg = track.segmentAt(player.s);
+    _want.copy(seg.right).multiplyScalar(-player.x * 0.28);
+    this.offset.lerp(_want, 1 - Math.exp(-9 * dt));
+    _anchor.copy(player.object.position).add(this.offset);
+    const falling = player.state === 'FALLING';
+    this.y = damp(this.y, falling ? Math.max(player.y, -2.5) : player.y * 0.55, falling ? 4 : 9, dt);
+    _anchor.y = this.y;
+
+    this.yaw += angleDelta(this.yaw, -player.heading * Math.PI / 2) * (1 - Math.exp(-7.5 * dt));
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const dead = player.state === 'DEAD' || falling;
+    this.drop = damp(this.drop, dead ? 1 : 0, 2.5, dt);
+    const back = 5.1 + portrait * 1.9 + boost * 0.9 - this.drop * 0.9, up = 3.05 + portrait * 1.1 + this.drop * 0.5;
+    _pos.set(_anchor.x - fx * back, _anchor.y + up, _anchor.z - fz * back);
+    _look.set(_anchor.x + fx * lerp(6.5, 0.5, this.drop), _anchor.y + lerp(1.25, 0.7, this.drop), _anchor.z + fz * lerp(6.5, 0.5, this.drop));
+
+    if (k < 1) { // menu: slow arc in front of the runner, framing them beside the title
+      const a = 0.62 + Math.sin(this.time * 0.16) * 0.2, d = 3.3 + portrait * 1.4;
+      const side = cam.aspect > 1 ? 1.05 : 0;
+      // orbit around the runner, holding them in frame until the camera is nearly behind
+      const angle = lerp(a, Math.PI, k), radius = lerp(d, back, k), height = lerp(1.35 + Math.sin(this.time * 0.23) * 0.08, up, k);
+      _aim.set(_anchor.x + Math.cos(a) * side * (1 - k), cam.aspect > 1 ? 1.12 : 0.62, _anchor.z + Math.sin(a) * side * (1 - k));
+      _pos.set(_anchor.x + Math.sin(angle) * radius, _anchor.y + height, _anchor.z - Math.cos(angle) * radius);
+      _look.lerpVectors(_aim, _look, k ** 3);
+    }
+    cam.position.copy(_pos);
+    cam.lookAt(_look);
+
+    this.trauma = Math.max(0, this.trauma - dt * 1.7);
+    if (this.trauma > 0) {
+      const s = this.trauma ** 2, t = this.time * 31;
+      cam.position.x += Math.sin(t * 1.13) * s * 0.28; cam.position.y += Math.sin(t * 1.57 + 2) * s * 0.24;
+      cam.rotation.z += Math.sin(t * 0.91 + 4) * s * 0.045;
+    }
+    const fov = lerp(46, 60 + portrait * 12 + clamp((player.speed - 11) * 0.42, 0, 6) + boost * 11, k);
+    this.fov = damp(this.fov, fov, 5, dt);
+    if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+  }
+}
