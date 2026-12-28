@@ -27,6 +27,7 @@ opening `index.html` from disk will not work.
 | Slide (in the air: drop fast) | Down, S | Swipe down |
 | Switch between chase and first-person view | C, V | Eye button |
 | Pause | Escape | Pause button |
+| Look around on the main screen | Drag, or arrow keys | Drag |
 
 Clipping the side of an obstacle makes you stumble; a second stumble within 4.5 seconds ends the run.
 

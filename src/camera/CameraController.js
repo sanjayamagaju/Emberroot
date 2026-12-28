@@ -3,6 +3,7 @@ import { angleDelta, clamp, damp, lerp, smoothstep } from '../utils/math.js';
 
 const _anchor = new THREE.Vector3(), _want = new THREE.Vector3(), _look = new THREE.Vector3();
 const _eye = new THREE.Vector3(), _gaze = new THREE.Vector3();
+const LOOK_LOW = -0.2, LOOK_HIGH = 0.75; // how far the menu view tilts, in radians
 const _pos = new THREE.Vector3(), _aim = new THREE.Vector3();
 
 /** Chase camera and first-person view, with a menu orbit, speed FOV and trauma-based shake. */
@@ -12,9 +13,16 @@ export class CameraController {
     this.firstPerson = false; // the player's chosen view
     this.closeUp = false; this.close = 0; // tighter menu framing while choosing a runner
     this.offset = new THREE.Vector3();
+    this.held = false; // the player is dragging the menu view
+    this.menuAngle = 0;
     this.reset();
   }
-  reset() { this.yaw = 0; this.y = 0; this.trauma = 0; this.blend = 0; this.time = 0; this.offset.set(0, 0, 0); this.fov = 62; this.drop = 0; this.fp = 0; this.eyeY = 1.6; this.roll = 0; this.pitch = 0; }
+  reset() { this.orbit = 0; this.tilt = 0; this.spin = 0; this.yaw = 0; this.y = 0; this.trauma = 0; this.blend = 0; this.time = 0; this.offset.set(0, 0, 0); this.fov = 62; this.drop = 0; this.fp = 0; this.eyeY = 1.6; this.roll = 0; this.pitch = 0; }
+  /** Turn the menu view. Angles in radians; any number of full turns is fine. */
+  look(yaw, tilt) { this.orbit += yaw; this.tilt = clamp(this.tilt + tilt, LOOK_LOW, LOOK_HIGH); }
+  /** Hold the view while dragging, then let it coast at `spin` radians per second. */
+  hold() { this.held = true; this.spin = 0; }
+  release(spin = 0) { this.held = false; this.spin = clamp(spin, -5, 5); }
   shake(amount) { if (this.shakeEnabled) this.trauma = Math.min(1, this.trauma + amount); }
 
   /** @param {boolean} following false in the menu, true during a run */
@@ -42,11 +50,16 @@ export class CameraController {
     _look.set(_anchor.x + fx * lerp(6.5, 0.5, this.drop), _anchor.y + lerp(1.25, 0.7, this.drop), _anchor.z + fz * lerp(6.5, 0.5, this.drop));
 
     this.close = damp(this.close, this.closeUp ? 1 : 0, 5, dt);
-    if (k < 1) { // menu: slow arc in front of the runner, framing them beside the title
-      const a = 0.62 + Math.sin(this.time * 0.16) * 0.2, d = lerp(3.3 + portrait * 1.4, 2.35 + portrait * 1.5, this.close);
+    if (k < 1) { // menu: the player can turn all the way round the runner, who stays framed beside the title
+      if (!following) {
+        if (!this.held) { this.orbit += this.spin * dt; this.spin = damp(this.spin, 0, 3.5, dt); }
+        this.menuAngle = 0.62 + Math.sin(this.time * 0.16) * 0.2 + this.orbit;
+      }
+      const a = this.menuAngle, d = lerp(3.3 + portrait * 1.4, 2.35 + portrait * 1.5, this.close);
       const side = cam.aspect > 1 ? lerp(1.05, 0.78, this.close) : 0;
       // orbit around the runner, holding them in frame until the camera is nearly behind
-      const angle = lerp(a, Math.PI, k), radius = lerp(d, back, k), height = lerp(1.35 + Math.sin(this.time * 0.23) * 0.08, up, k);
+      const angle = a + angleDelta(a, Math.PI) * k, radius = lerp(d * Math.cos(this.tilt), back, k); // shortest way round to the chase view
+      const height = lerp(1.35 + Math.sin(this.time * 0.23) * 0.08 + d * Math.sin(this.tilt), up, k);
       _aim.set(_anchor.x + Math.cos(a) * side * (1 - k), cam.aspect > 1 ? 1.12 : 0.62, _anchor.z + Math.sin(a) * side * (1 - k));
       _pos.set(_anchor.x + Math.sin(angle) * radius, _anchor.y + height, _anchor.z - Math.cos(angle) * radius);
       _look.lerpVectors(_aim, _look, k ** 3);

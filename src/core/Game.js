@@ -29,6 +29,7 @@ import { difficultyAt, speedAt } from '../utils/difficulty.js';
 const _from = new THREE.Vector3(), _to = new THREE.Vector3(), _v = new THREE.Vector3();
 const REACH = 0.95; // chest height used for pickups
 const HINT_RUNS = 3;
+const KEY_TURN = 0.12; // radians the menu view turns per arrow key press
 const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 /** Wires the systems together and owns the flow between game states. */
@@ -86,7 +87,7 @@ export class Game {
     this.camera.firstPerson = this.save.data.settings.view === 'first';
     this.collisions = new CollisionSystem();
     this.score = new ScoreSystem(this.save);
-    this.input = new InputManager(this.container, (a) => this.#onAction(a));
+    this.input = new InputManager(this.container, (a) => this.#onAction(a), (...look) => this.#onLook(...look));
 
     this.sm.onQuality = (q) => { this.track.detail = q.detail; this.particles.amount = q.particles; };
     this.sm.setQuality(this.save.data.settings.quality);
@@ -243,6 +244,16 @@ export class Game {
     }
     if (this.states.is(STATES.PLAYING)) this.controller.input(action);
   }
+
+  /** Turn the main screen's view. A drag across the short side of the screen is about half a turn. */
+  #onLook(phase, dx, dy) {
+    if (phase === 'end') { this.camera.release(dx * this.#lookScale); return; }
+    if (!this.states.is(STATES.MENU) || this.ui.settings.isOpen) return;
+    if (phase === 'start') { this.camera.hold(); return; }
+    if (phase === 'key') this.camera.look(dx * KEY_TURN, dy * KEY_TURN); else this.camera.look(dx * this.#lookScale, dy * this.#lookScale);
+    this.ui.menu.looked();
+  }
+  get #lookScale() { return Math.PI / Math.min(innerWidth, innerHeight, 900); }
 
   #onPlayerEvent(e) {
     const pos = this.player.object.position;
