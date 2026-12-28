@@ -1,7 +1,7 @@
 /** One shared material per surface type. Nothing else in the game creates PBR materials. */
 import * as THREE from 'three';
 import { HAZE_GLSL, SUN_GLSL } from './shaderPatches.js';
-import { barkTexture, foliageAtlas, groundTexture, stoneTexture, waterNormal, woodTexture } from './Textures.js';
+import { barkTexture, foliageAtlas, grainNormal, groundTexture, stoneTexture, waterNormal, woodTexture } from './Textures.js';
 
 /** Uniforms shared by reference across every animated shader. */
 export const shared = {
@@ -120,6 +120,27 @@ function waterfallMaterial() {
   });
 }
 
+/** Surfaces of the runners, keyed by the material half of their mesh names. */
+function runnerMaterials(std) {
+  const weave = grainNormal('weave'), grain = grainNormal('leather');
+  weave.repeat.setScalar(3); grain.repeat.setScalar(2.6);
+  const cloth = { roughness: 0.92, normalMap: weave, normalScale: new THREE.Vector2(0.45, 0.45), side: THREE.DoubleSide };
+  const skin = std({ roughness: 0.56 });
+  // light bleeding through skin: warm the edge of the shadow
+  skin.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+      outgoingLight += diffuseColor.rgb * vec3(0.32, 0.12, 0.07) * (0.22 + rim * 0.5);
+      #include <opaque_fragment>`);
+  };
+  return {
+    skin, eye: std({ roughness: 0.1 }), hair: std({ roughness: 0.5 }), metal: std({ roughness: 0.32, metalness: 0.85 }),
+    leather: std({ roughness: 0.6, normalMap: grain, normalScale: new THREE.Vector2(0.5, 0.5) }),
+    fabric: std(cloth), cloth: std(cloth), accent: std(cloth),
+    hidden: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+  };
+}
+
 export class MaterialLibrary {
   constructor() {
     const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o });
@@ -132,13 +153,14 @@ export class MaterialLibrary {
     this.metal = std({ roughness: 0.34, metalness: 0.85 });
     this.gold = std({ roughness: 0.26, metalness: 0.72, emissive: 0x7a4200, emissiveIntensity: 0.55 });
     this.glow = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.9, 1.9, 1.9) });
-    this.runner = std({ roughness: 0.72 });
+    this.runner = runnerMaterials(std);
     this.water = waterMaterial();
     this.waterfall = waterfallMaterial();
     this.waterfall.uniforms.uNormal = this.water.uniforms.uNormal;
   }
   dispose() {
-    for (const m of Object.values(this)) {
+    const { runner, ...world } = this;
+    for (const m of [...Object.values(world), ...Object.values(runner)]) {
       for (const k of ['map', 'normalMap']) m[k]?.dispose();
       m.uniforms?.uNormal?.value?.dispose();
       m.dispose();

@@ -41,6 +41,7 @@ export class PlayerController {
     const lane = clamp(p.lane + dir, 0, 2);
     if (lane === p.lane) return;
     p.previousLane = p.lane; p.lane = lane;
+    p.animation.dodge(dir);
     this.emit('lane');
   }
 
@@ -52,7 +53,7 @@ export class PlayerController {
       this.gravity = (8 * PLAYER.jumpHeight) / (air * air);
       p.vy = this.gravity * air / 2; p.grounded = false; this.fallFast = false;
       this.#enter(S.JUMPING);
-      p.animation.play('Jump', 0.07, air);
+      p.animation.jump(air);
       this.emit('jump');
       return true;
     }
@@ -62,7 +63,7 @@ export class PlayerController {
       return true;
     }
     this.#enter(S.SLIDING);
-    p.animation.play('Slide', 0.08, PLAYER.slideTime);
+    p.animation.slide(PLAYER.slideTime);
     this.emit('slide');
     return true;
   }
@@ -84,7 +85,7 @@ export class PlayerController {
   rescue() {
     const p = this.p;
     p.y = 0.05; p.grounded = false; this.gravity ??= 30; p.vy = this.gravity * 0.34; this.fallFast = false;
-    this.#enter(S.JUMPING); p.animation.play('Jump', 0.05, 0.7); p.invulnerable = PLAYER.invulnerableTime;
+    this.#enter(S.JUMPING); p.animation.jump(0.7); p.invulnerable = PLAYER.invulnerableTime;
   }
 
   /** @param {{targetSpeed:number, hovering:boolean, autoTurn:boolean}} mods */
@@ -118,7 +119,7 @@ export class PlayerController {
       || (p.state === S.STUMBLING && p.stateTime > PLAYER.stumbleTime)) this.#run();
   }
 
-  #run() { this.#enter(S.RUNNING); this.p.animation.play('Run', 0.14); }
+  #run() { const from = this.p.state === S.SLIDING ? 'slide' : 'jump'; this.#enter(S.RUNNING); this.p.animation.run(0.12, from); }
 
   #updateVertical(dt, mods) {
     const p = this.p;
@@ -127,6 +128,7 @@ export class PlayerController {
       p.y += p.vy * dt;
       if (p.y > 0) return;
       if (this.#unsupported(mods)) { this.fall(); return; }
+      p.animation.land(Math.min(1.3, -p.vy / 11));
       p.y = 0; p.vy = 0; p.grounded = true;
       this.emit('land');
       if (p.state === S.JUMPING) this.#run();

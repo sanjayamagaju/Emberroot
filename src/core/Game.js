@@ -14,6 +14,7 @@ import { EnvironmentManager } from '../environment/EnvironmentManager.js';
 import { SceneryBuilder } from '../environment/SceneryBuilder.js';
 import { TrackGenerator } from '../environment/TrackGenerator.js';
 import { ObstacleManager } from '../obstacles/ObstacleManager.js';
+import { CHARACTERS, CHARACTER_IDS } from '../player/Characters.js';
 import { Player, PLAYER_STATE } from '../player/Player.js';
 import { PlayerController } from '../player/PlayerController.js';
 import { AudioManager } from '../systems/AudioManager.js';
@@ -41,6 +42,9 @@ export class Game {
       onPause: () => this.pause(), onResume: () => this.resume(),
       onMute: () => { this.audio.setMuted(!this.save.data.muted); this.ui.setMuted(this.save.data.muted); },
       onSettings: () => this.ui.settings.show(),
+      onRunner: () => { this.ui.menu.hide(); this.ui.picker.show(); this.camera.closeUp = true; },
+      onRunnerClose: () => this.closePicker(), onRunnerChange: () => this.applyRunner(),
+      onView: () => this.toggleView(),
       onSettingsClose: () => { this.ui.settings.hide(); (this.ui.pause.isOpen ? this.ui.pause : this.ui.menu).show(); },
       onSettingChange: (k, v) => this.applySetting(k, v),
       onClick: () => { this.audio.unlock(); this.audio.play('click'); },
@@ -53,7 +57,7 @@ export class Game {
   async init() {
     this.sm = new SceneManager(this.container);
     this.assets = new AssetManager();
-    await this.assets.load((f, label) => this.ui.progress(f, label));
+    await this.assets.load((f, label) => this.ui.progress(f, label), this.save.data.runner.id);
     const { scene } = this.sm;
 
     this.env = new EnvironmentManager(this.sm, this.assets.materials);
@@ -74,9 +78,12 @@ export class Game {
     this.track.prewarm();
 
     this.player = new Player(scene, this.assets);
+    await this.applyRunner();
+    this.player.reset(0);
     this.controller = new PlayerController(this.player, this.track, (e) => this.#onPlayerEvent(e));
     this.camera = new CameraController(this.sm.camera);
     this.camera.shakeEnabled = this.save.data.settings.shake;
+    this.camera.firstPerson = this.save.data.settings.view === 'first';
     this.collisions = new CollisionSystem();
     this.score = new ScoreSystem(this.save);
     this.input = new InputManager(this.container, (a) => this.#onAction(a));
@@ -98,7 +105,11 @@ export class Game {
     this.ui.menu.show();
     this.loop = new GameLoop((dt, raw) => this.#frame(dt, raw));
     this.loop.start();
+    this.#fetchRunners();
   }
+
+  /** Quietly download the other runners, one at a time, so choosing one is instant. */
+  async #fetchRunners() { for (const id of CHARACTER_IDS) { try { await this.assets.loadRunner(id); } catch { /* retried when chosen */ } } }
 
   /** Render one of everything so shaders compile and buffers upload before play starts. */
   #warmUp() {
@@ -111,6 +122,7 @@ export class Game {
     this.camera.update(0, this.player, this.track, false);
     this.fx.relic(this.player.object.position, 0xffffff); this.particles.update(0, 800);
     this.sm.render();
+    this.player.setFirstPerson(true); this.sm.render(); this.player.setFirstPerson(false);
     this.particles.clear();
     culled.forEach(([o, f]) => { o.frustumCulled = f; });
     g.removeFromParent(); g.clear();
@@ -135,7 +147,7 @@ export class Game {
     this.hintTime = this.save.data.runs < HINT_RUNS ? 6.5 : 0;
     if (this.hintTime) {
       this.ui.hud.hint(isMobile() ? '<span>Swipe left or right to change lane</span><span>Swipe up to jump</span><span>Swipe down to slide</span>'
-        : '<span><kbd>&larr;</kbd><kbd>&rarr;</kbd> change lane</span><span><kbd>&uarr;</kbd> jump</span><span><kbd>&darr;</kbd> slide</span>');
+        : '<span><kbd>&larr;</kbd><kbd>&rarr;</kbd> change lane</span><span><kbd>&uarr;</kbd> jump</span><span><kbd>&darr;</kbd> slide</span><span><kbd>C</kbd> change view</span>');
     } else this.ui.hud.hint('');
   }
 
@@ -188,15 +200,43 @@ export class Game {
     this.ui.hud.hide();
   }
 
+  /** Show the saved runner and outfit. The latest choice wins if downloads finish out of order. */
+  async applyRunner() {
+    const { runner } = this.save.data, { id } = runner;
+    try {
+      const scene = await this.assets.loadRunner(id);
+      if (runner.id !== id) return;
+      this.player.setCharacter(id, scene, CHARACTERS[id].outfits[runner.outfits[id]]);
+      this.shownRunner = id; this.ui.picker.message('');
+    } catch (e) {
+      if (!this.shownRunner) throw e; // nothing to fall back to: let the loading screen report it
+      if (runner.id !== id) return;
+      runner.id = this.shownRunner; this.ui.picker.sync();
+      this.ui.picker.message(`${CHARACTERS[id].name} could not be loaded. Check your connection and try again.`);
+    }
+    this.save.save();
+  }
+  closePicker() { this.ui.picker.hide(); this.camera.closeUp = false; this.ui.menu.setRunner(CHARACTERS[this.save.data.runner.id].name); this.ui.menu.show(); }
+
+  toggleView() {
+    const { settings } = this.save.data;
+    settings.view = settings.view === 'first' ? 'third' : 'first';
+    this.save.save(); this.ui.settings.sync(); this.applySetting('view', settings.view);
+    if (this.states.is(STATES.PLAYING)) document.activeElement?.blur(); // keep Space for jumping
+  }
+
   applySetting(key, value) {
     if (key === 'quality') this.sm.setQuality(value);
     else if (key === 'shake') this.camera.shakeEnabled = value;
+    else if (key === 'view') this.camera.firstPerson = value === 'first';
     else { this.audio.unlock(); this.audio.applyVolumes(); }
   }
 
   // --- events --------------------------------------------------------------------
   #onAction(action) {
+    if (action === 'view') { if (this.states.is(STATES.PLAYING)) this.toggleView(); return; }
     if (action === 'pause') {
+      if (this.ui.picker.isOpen) { this.closePicker(); return; }
       if (this.ui.settings.isOpen) { this.ui.settings.hide(); (this.ui.pause.isOpen ? this.ui.pause : this.ui.menu).show(); return; }
       if (this.states.is(STATES.PLAYING)) this.pause(); else this.resume();
       return;
@@ -317,7 +357,7 @@ export class Game {
     this.camera.update(dt, p, this.track, playing || this.states.is(STATES.GAME_OVER), playing && this.powers.has('boost') ? 1 : 0);
     this.env.update(dt, p.object.position, this.score.distance);
     this.flames.update(p.object.position, this.sm.fireLights, now);
-    this.coins.draw(now, p.object.position);
+    this.coins.draw(now, p.object.position, this.sm.camera.position);
     this.powers.animate(this.track.segments, now);
     this.#waterfallMist(dt);
     this.particles.update(dt, this.sm.renderer.domElement.height);

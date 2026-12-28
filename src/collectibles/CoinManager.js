@@ -13,7 +13,7 @@ export class CoinManager {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0;
     scene.add(this.mesh);
-    this.pool = new ObjectPool(() => ({ x: 0, y: 0, z: 0, s: 0, pull: 0, segment: null })).prewarm(CAPACITY);
+    this.pool = new ObjectPool(() => ({ x: 0, y: 0, z: 0, s: 0, yaw: 0, pull: 0, segment: null })).prewarm(CAPACITY);
   }
 
   spawn(segment, plan) {
@@ -22,6 +22,7 @@ export class CoinManager {
       const o = this.pool.acquire();
       segment.toWorld(c.s, c.x, c.y, _v);
       o.x = _v.x; o.y = _v.y; o.z = _v.z; o.s = c.s; o.pull = 0; o.segment = segment;
+      o.yaw = Math.atan2(-segment.right.z, segment.right.x); // faces down the path
     }
   }
   clear(segment) { for (const c of this.pool.live) if (c.segment === segment) this.pool.release(c); }
@@ -49,15 +50,18 @@ export class CoinManager {
     }
   }
 
-  /** Write instance matrices for coins near enough to matter. */
-  draw(time, focus) {
+  /** Write instance matrices for coins near enough to matter. `eye` is the camera position. */
+  draw(time, focus, eye) {
     let i = 0;
     const e = _m.elements;
     for (const c of this.pool.live) {
       if ((c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 > 105 ** 2) continue;
-      const a = time * 3.1 + c.s * 0.35, cos = Math.cos(a), sin = Math.sin(a);
-      e[0] = cos; e[1] = 0; e[2] = -sin; e[4] = 0; e[5] = 1; e[6] = 0; e[8] = sin; e[9] = 0; e[10] = cos;
-      e[12] = c.x; e[13] = c.y + Math.sin(time * 2.2 + c.s) * 0.06; e[14] = c.z;
+      // slow turn that lingers face-on, so the star shape stays readable
+      const spin = time * 1.15 + c.s * 0.12, a = c.yaw + spin - 0.4 * Math.sin(spin * 2), near = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z);
+      const k = Math.min(1, Math.max(0.05, (near - 0.7) / 1.8)); // shrink out of the way in first person
+      const cos = Math.cos(a) * k, sin = Math.sin(a) * k;
+      e[0] = cos; e[1] = 0; e[2] = -sin; e[4] = 0; e[5] = k; e[6] = 0; e[8] = sin; e[9] = 0; e[10] = cos;
+      e[12] = c.x; e[13] = c.y + Math.sin(time * 1.8 + c.s * 0.5) * 0.05; e[14] = c.z;
       this.mesh.setMatrixAt(i++, _m);
     }
     this.mesh.count = i;

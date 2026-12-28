@@ -1,14 +1,16 @@
 /**
  * Builds the game's original GLB assets:
  *   public/models/temple-kit.glb   props, plants, obstacles, collectibles
- *   public/models/runner.glb       skinned, animated player character
+ *   public/models/runner-<id>.glb  skinned player characters
+ *   public/models/runner-clips.glb animation clips shared by all of them
  * Run with `npm run models`. Output is committed, so this is only needed after edits.
  */
 import { writeFile, mkdir } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { buildKit } from './kit.mjs';
-import { buildRunner } from './runner.mjs';
+import { buildClips } from './clips.mjs';
+import { CHARACTER_IDS, buildClipRig, buildRunner } from './runner.mjs';
 
 // GLTFExporter expects the browser FileReader.
 globalThis.FileReader ??= class {
@@ -37,5 +39,5 @@ kit.children.forEach((g) => {
   console.log(`  ${g.name.padEnd(16)} ${t} tris  [${g.children.map((m) => m.name.split('__')[1])}]`);
 });
 await save('temple-kit.glb', kit);
-const { scene, clips } = buildRunner();
-await save('runner.glb', scene, clips);
+for (const id of CHARACTER_IDS) await save(`runner-${id}.glb`, buildRunner(id));
+await save('runner-clips.glb', buildClipRig(), buildClips());

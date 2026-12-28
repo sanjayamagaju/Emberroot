@@ -250,8 +250,12 @@ export function buildKit() {
   // --- collectibles -------------------------------------------------------
   const GOLD = 0xffc23d;
   const disc = (r, d, seg = 16) => at(prep(new THREE.CylinderGeometry(r, r, d, seg)), 0, 0, 0, Math.PI / 2);
-  prop(root, 'coin', { gold: [tint(disc(0.36, 0.07), GOLD), tint(at(new THREE.TorusGeometry(0.35, 0.05, 4, 16), 0, 0, 0), 0xffb01f), tint(disc(0.13, 0.13, 8), 0xffe08a),
-    ...Array.from({ length: 6 }, (_, i) => at(tint(prep(new THREE.BoxGeometry(0.04, 0.09, 0.11)), 0xffe08a), Math.sin(i * 1.047) * 0.215, Math.cos(i * 1.047) * 0.215, 0, 0, 0, -i * 1.047))] });
+  // five-pointed star: bevelled gold rim with a raised, faceted star inside
+  const starPoints = (outer, inner) => Array.from({ length: 10 }, (_, i) => { const a = (i * Math.PI) / 5, r = i % 2 ? inner : outer; return [Math.sin(a) * r, Math.cos(a) * r]; });
+  const starShape = new THREE.Shape(starPoints(0.4, 0.2).map(([x, y]) => new THREE.Vector2(x, y)));
+  const rim = new THREE.ExtrudeGeometry(starShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 1 }).translate(0, 0, -0.025);
+  const facets = (z) => { const p = starPoints(0.36, 0.165), v = []; for (let i = 0; i < 10; i++) { const a = p[i], b = p[(i + 1) % 10], t = z > 0 ? [b, a] : [a, b]; v.push(0, 0, z * 2.1, ...t[0], z, ...t[1], z); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; };
+  prop(root, 'coin', { gold: [tint(prep(rim), 0xf0a21c), tint(prep(facets(0.061)), 0xffd35a), tint(prep(facets(-0.061)), 0xffd35a)] });
   const arc = new THREE.TorusGeometry(0.34, 0.12, 8, 14, Math.PI);
   prop(root, 'pu_magnet', { gold: [at(tint(prep(arc), 0xe8432c), 0, 0.02, 0), ...[-1, 1].map((s) => at(tint(prep(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 8)), 0xe8432c), s * 0.34, -0.13, 0)), ...[-1, 1].map((s) => at(tint(prep(new THREE.CylinderGeometry(0.125, 0.125, 0.16, 8)), 0xf4efe2), s * 0.34, -0.34, 0))] });
   const sh = new THREE.Shape(); sh.moveTo(0, 0.5); sh.quadraticCurveTo(0.22, 0.4, 0.42, 0.38); sh.quadraticCurveTo(0.44, -0.2, 0, -0.52); sh.quadraticCurveTo(-0.44, -0.2, -0.42, 0.38); sh.quadraticCurveTo(-0.22, 0.4, 0, 0.5);

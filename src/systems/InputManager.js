@@ -1,10 +1,10 @@
 const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'slide', KeyS: 'slide', Escape: 'pause',
+  ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'slide', KeyS: 'slide', Escape: 'pause', KeyC: 'view', KeyV: 'view',
 };
 const SWIPE = 26; // px before a drag counts as a swipe
 
-/** Turns keyboard and touch into actions: left, right, jump, slide, pause. */
+/** Turns keyboard and touch into actions: left, right, jump, slide, view, pause. */
 export class InputManager {
   constructor(surface, onAction) {
     this.onAction = onAction;

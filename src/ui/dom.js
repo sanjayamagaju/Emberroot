@@ -3,7 +3,8 @@ export function el(html) { const t = document.createElement('template'); t.inner
 
 const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 export const ICONS = {
-  coin: svg('<circle cx="12" cy="12" r="9.5" fill="#ffc23d"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="#8a5200" stroke-width="1.3"/><circle cx="12" cy="12" r="2.4" fill="#8a5200"/><path d="M12 5.8v2.4M12 15.8v2.4M5.8 12h2.4M15.8 12h2.4M7.6 7.6l1.7 1.7M14.7 14.7l1.7 1.7M16.4 7.6l-1.7 1.7M9.3 14.7l-1.7 1.7" stroke="#8a5200" stroke-width="1.4" stroke-linecap="round"/>'),
+  coin: svg('<polygon points="12.0,1.2 15.3,8.1 22.8,9.1 17.3,14.3 18.7,21.8 12.0,18.2 5.3,21.8 6.7,14.3 1.2,9.1 8.7,8.1" fill="#f09a1c" stroke="#8a5200" stroke-width="1" stroke-linejoin="round"/><polygon points="12.0,5.0 14.1,9.7 19.2,10.3 15.4,13.7 16.5,18.7 12.0,16.2 7.5,18.7 8.6,13.7 4.8,10.3 9.9,9.7" fill="#ffd75e"/>'),
+  view: svg('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.3" fill="currentColor"/>'),
   pause: svg('<path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/>'),
   sound: svg('<path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.4 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
   muted: svg('<path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),

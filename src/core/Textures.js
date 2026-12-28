@@ -121,3 +121,27 @@ export function foliageAtlas() {
   }
   return dataTexture(out, S, { srgb: true, repeat: false });
 }
+
+/** Small tiling normal map: woven threads or pebbled leather. */
+export function grainNormal(kind, n = 64) {
+  const h = new Float32Array(n * n), cells = Array.from({ length: 40 }, (_, i) => [(i * 0.754877) % 1, (i * 0.56984) % 1]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n;
+    if (kind === 'weave') {
+      const a = Math.sin(u * Math.PI * 16), b = Math.sin(v * Math.PI * 16);
+      h[y * n + x] = (Math.floor(u * 16) + Math.floor(v * 16)) % 2 ? Math.abs(a) * 0.9 : Math.abs(b) * 0.9;
+    } else {
+      let d1 = 9, d2 = 9;
+      for (const [cx, cy] of cells) { const dx = Math.abs(u - cx), dy = Math.abs(v - cy), d = Math.hypot(Math.min(dx, 1 - dx), Math.min(dy, 1 - dy)); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      h[y * n + x] = Math.min(1, (d2 - d1) * 14);
+    }
+  }
+  const data = new Uint8Array(n * n * 4), at = (x, y) => h[((y + n) % n) * n + ((x + n) % n)];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = at(x - 1, y) - at(x + 1, y), dy = at(x, y - 1) - at(x, y + 1), l = Math.hypot(dx, dy, 1);
+    data.set([(dx / l * 0.5 + 0.5) * 255, (dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255, 255], (y * n + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}

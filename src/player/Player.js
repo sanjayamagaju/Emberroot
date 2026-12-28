@@ -12,15 +12,9 @@ export const PLAYER_STATE = Object.freeze({
 export class Player {
   constructor(scene, assets) {
     this.object = new THREE.Group();
-    this.model = assets.runner.scene;
-    this.model.traverse((o) => {
-      if (!o.isMesh) return;
-      o.material.dispose(); o.material = assets.materials.runner;
-      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    });
+    this.assets = assets; this.bodies = new Map(); this.firstPerson = false;
     this.tilt = new THREE.Group(); // leans without disturbing heading
-    this.tilt.add(this.model); this.object.add(this.tilt); scene.add(this.object);
-    this.animation = new PlayerAnimation(this.model, assets.runner.animations);
+    this.object.add(this.tilt); scene.add(this.object);
 
     // jade ward bubble, shown while a shield is active
     this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 3), new THREE.ShaderMaterial({
@@ -45,8 +39,39 @@ export class Player {
       fragmentShader: 'varying vec2 vUv; uniform float uA; void main(){ gl_FragColor = vec4(0.02, 0.03, 0.02, uA * smoothstep(0.5, 0.05, length(vUv - 0.5))); }',
     }));
     this.object.add(this.blob);
-    this.reset(0);
   }
+
+  /** Swap in a loaded runner. Each body keeps its own mixer, so switching back is instant. */
+  setCharacter(id, scene, outfit) {
+    let body = this.bodies.get(id);
+    if (!body) {
+      body = { model: scene, animation: new PlayerAnimation(scene, this.assets.runnerClips), headBone: scene.getObjectByName('head'), heads: [] };
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const [part, material] = o.name.split('__');
+        o.material.dispose(); o.material = this.assets.materials.runner[material];
+        o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+        if (part === 'head') body.heads.push([o, o.material]);
+      });
+      this.bodies.set(id, body);
+    }
+    if (this.model !== body.model) {
+      this.model?.removeFromParent();
+      this.model = body.model; this.animation = body.animation; this.body = body;
+      this.tilt.add(this.model);
+      this.animation.resetLayers(); this.animation.play('Idle', 0);
+    }
+    const { runner } = this.assets.materials;
+    runner.cloth.color.set(outfit.cloth); runner.accent.color.set(outfit.accent);
+    this.#applyHead();
+  }
+
+  /** Hide the head from the player's own eyes; it still casts a shadow. */
+  setFirstPerson(on) { if (on !== this.firstPerson) { this.firstPerson = on; this.#applyHead(); } }
+  #applyHead() { for (const [mesh, material] of this.body.heads) mesh.material = this.firstPerson ? this.assets.materials.runner.hidden : material; }
+
+  /** World position between the eyes, following the animation. */
+  eye(out) { return this.body.headBone.getWorldPosition(out); }
 
   reset(s) {
     Object.assign(this, {
@@ -54,7 +79,7 @@ export class Player {
       grounded: true, invulnerable: 0, sinceStumble: Infinity, lean: 0, yaw: 0, lateral: 0,
     });
     this.object.visible = true;
-    this.animation.play('Idle', 0);
+    this.animation.resetLayers(); this.animation.play('Idle', 0);
   }
 
   get height() { return this.state === PLAYER_STATE.SLIDING ? PLAYER.slideHeight : PLAYER.standHeight; }
@@ -66,9 +91,9 @@ export class Player {
     const target = -this.heading * Math.PI / 2;
     const turn = angleDelta(this.yaw, target);
     this.yaw += turn * (1 - Math.exp(-13 * dt));
-    const lean = this.alive ? -this.lateral * 0.035 + turn * -0.28 : 0;
+    const lean = this.alive ? -this.lateral * 0.009 + turn * -0.26 : 0;
     this.lean = damp(this.lean, lean, 14, dt);
-    this.object.rotation.y = this.yaw - this.lateral * 0.028;
+    this.object.rotation.y = this.yaw - this.lateral * 0.011;
     this.tilt.rotation.z = this.lean;
     this.object.visible = this.invulnerable <= 0 || !this.alive || this.ward.visible || Math.sin(time * 38) > -0.45;
     this.blob.visible = this.state !== PLAYER_STATE.FALLING;
@@ -76,7 +101,8 @@ export class Player {
     this.blob.scale.setScalar(1 - Math.min(this.y, 2) * 0.22);
     this.blob.material.uniforms.uA.value = 0.55 - Math.min(this.y, 2) * 0.14;
     this.animation.setRunSpeed(this.speed);
-    this.animation.update(dt);
+    this.animation.update(dt, this.alive ? turn : 0, this.firstPerson && (this.state === PLAYER_STATE.RUNNING || this.state === PLAYER_STATE.TURNING));
+    this.model.position.y = this.animation.drop;
   }
 
   setWard(alpha, dt, time) {
@@ -86,5 +112,5 @@ export class Player {
     this.ward.rotation.y = time * 0.6;
   }
 
-  dispose() { this.animation.dispose(); this.ward.geometry.dispose(); this.ward.material.dispose(); this.blob.geometry.dispose(); this.blob.material.dispose(); this.object.removeFromParent(); }
+  dispose() { for (const b of this.bodies.values()) b.animation.dispose(); this.ward.geometry.dispose(); this.ward.material.dispose(); this.blob.geometry.dispose(); this.blob.material.dispose(); this.object.removeFromParent(); }
 }

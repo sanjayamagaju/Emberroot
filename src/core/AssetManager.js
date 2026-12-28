@@ -10,15 +10,18 @@ export class AssetManager {
     this.props = new Map(); // prop name -> [{ geometry, material: <material key> }]
   }
 
-  async load(onProgress) {
+  /** @param {string} firstRunner character to have ready when loading ends */
+  async load(onProgress, firstRunner) {
     onProgress(0.05, 'Carving stone');
     await nextFrame();
     this.materials = new MaterialLibrary();
     onProgress(0.35, 'Growing the jungle');
     const base = import.meta.env.BASE_URL;
-    const [kit, runner] = await Promise.all([
+    this.runners = new Map(); // character id -> promise of its scene
+    const [kit, clips] = await Promise.all([
       this.loader.loadAsync(`${base}models/temple-kit.glb`),
-      this.loader.loadAsync(`${base}models/runner.glb`),
+      this.loader.loadAsync(`${base}models/runner-clips.glb`),
+      this.loadRunner(firstRunner),
     ]);
     kit.scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -27,9 +30,19 @@ export class AssetManager {
       this.props.get(prop).push({ geometry: o.geometry, material });
       o.material.dispose();
     });
-    this.runner = runner;
+    this.runnerClips = clips.animations;
     onProgress(0.55, 'Waking the guardians');
     await nextFrame();
+  }
+
+  /** Resolves to the character's scene. Downloads once; a failed download can be retried. */
+  loadRunner(id) {
+    if (!this.runners.has(id)) {
+      const p = this.loader.loadAsync(`${import.meta.env.BASE_URL}models/runner-${id}.glb`).then((g) => g.scene);
+      p.catch(() => this.runners.delete(id));
+      this.runners.set(id, p);
+    }
+    return this.runners.get(id);
   }
 
   /** Parts of a prop as [{ geometry, material }] with real materials. */

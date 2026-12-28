@@ -3,7 +3,7 @@ import { Screen, ICONS, el, fmt } from './dom.js';
 
 /** In-run display. Writes to the DOM only when a shown value actually changes. */
 export class GameHUD extends Screen {
-  constructor(root, { onPause }) {
+  constructor(root, { onPause, onView }) {
     super(root, `
       <section class="screen hud" aria-label="Run status">
         <div class="hud-left">
@@ -13,6 +13,7 @@ export class GameHUD extends Screen {
         </div>
         <div class="hud-right">
           <div class="coins">${ICONS.coin}<span data-coins>0</span></div>
+          <button class="stone icon" data-view aria-label="Change view">${ICONS.view}</button>
           <button class="stone icon" data-pause aria-label="Pause">${ICONS.pause}</button>
         </div>
         <div class="turn left" data-turn-left>${ICONS.arrow}</div>
@@ -22,7 +23,7 @@ export class GameHUD extends Screen {
         <div class="vignette" data-danger></div>
         <div class="gale" data-gale></div>
       </section>`);
-    this.$('[data-pause]').onclick = onPause;
+    this.$('[data-pause]').onclick = onPause; this.$('[data-view]').onclick = onView;
     this.cache = {};
     this.nodes = Object.fromEntries(['score', 'distance', 'coins', 'mult', 'turn-left', 'turn-right', 'toast', 'hint', 'danger', 'gale'].map((k) => [k, this.$(`[data-${k}]`)]));
     this.powers = {};
